@@ -7,42 +7,11 @@ type TauriInternals = {
 
 export function TerminalPanel() {
   const [input, setInput] = useState("");
-  const [output, setOutput] = useState<string>("");
+  const [output, setOutput] = useState<string>(
+    "Qzrq System Terminal ready. Type any OS command (e.g. python --version, dir, ls).",
+  );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-  useEffect(() => {
-    if (!isDesktop) {
-      setOutput("System terminal is available in the Qzrq Desktop App.");
-      return;
-    }
-
-    const tauri = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
-    let timer: number | undefined;
-
-    const setup = async () => {
-      try {
-        await tauri?.invoke?.("spawn_shell");
-        timer = window.setInterval(async () => {
-          try {
-            const chunk = (await tauri?.invoke?.("read_shell")) as string | undefined;
-            if (chunk) {
-              setOutput((prev) => (prev + chunk).slice(-16000));
-            }
-          } catch {
-            /* ignore */
-          }
-        }, 100);
-      } catch (err) {
-        setOutput(`Failed to start system shell: ${String(err)}`);
-      }
-    };
-
-    void setup();
-    return () => {
-      if (timer) window.clearInterval(timer);
-    };
-  }, [isDesktop]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -51,14 +20,24 @@ export function TerminalPanel() {
   }, [output]);
 
   const sendCommand = async (raw: string) => {
-    if (!isDesktop) return;
+    const cmd = raw.trim();
+    if (!cmd) return;
+    if (!isDesktop) {
+      setOutput((prev) => `${prev}\n> ${cmd}\nSystem terminal is available in the Qzrq Desktop App.`);
+      setInput("");
+      return;
+    }
+    setOutput((prev) => `${prev}\n> ${cmd}`);
+    setInput("");
     const tauri = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
     try {
-      await tauri?.invoke?.("write_shell", { data: `${raw}\r\n` });
+      const res = (await tauri?.invoke?.("run_shell_command", { command: cmd })) as string;
+      if (res) {
+        setOutput((prev) => `${prev}\n${res.trimEnd()}`);
+      }
     } catch (err) {
-      setOutput((prev) => `${prev}\n${String(err)}`);
+      setOutput((prev) => `${prev}\nError: ${String(err)}`);
     }
-    setInput("");
   };
 
   return (
@@ -70,15 +49,13 @@ export function TerminalPanel() {
             System Terminal
           </span>
         </div>
-        {isDesktop && (
-          <button
-            type="button"
-            onClick={() => setOutput("")}
-            className="font-mono text-[10px] text-muted hover:text-fg"
-          >
-            Clear
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setOutput("")}
+          className="font-mono text-[10px] text-muted hover:text-fg"
+        >
+          Clear
+        </button>
       </div>
 
       <div
@@ -100,13 +77,8 @@ export function TerminalPanel() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          disabled={!isDesktop}
-          placeholder={
-            isDesktop
-              ? "Enter shell command (python, pip, dir, ls...)"
-              : "Desktop App required for system shell"
-          }
-          className="w-full bg-transparent font-mono text-xs text-fg focus:outline-none disabled:opacity-50"
+          placeholder="Enter shell command (python --version, pip list, dir, ls...)"
+          className="w-full bg-transparent font-mono text-xs text-fg focus:outline-none"
         />
       </form>
     </section>

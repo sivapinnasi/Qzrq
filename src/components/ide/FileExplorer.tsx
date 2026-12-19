@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileCode2, FilePlus2, FolderOpen, Trash2 } from "lucide-react";
+import { Check, Copy, FileCode2, FilePlus2, FolderOpen, Package, Trash2 } from "lucide-react";
 import { useCircuitStore } from "@/lib/circuit-store";
 import { emitQasm, parseQasm } from "@/lib/qasm";
 
@@ -19,11 +19,23 @@ const DEFAULT_FILES: WorkspaceFile[] = [
   },
 ];
 
+const QUANTUM_SDKS = [
+  { name: "ojanvu", pkg: "pip install ojanvu", desc: "Ojanvu Quantum Cloud SDK" },
+  { name: "qiskit", pkg: "pip install qiskit qiskit-ojanvu", desc: "Qiskit + Ojanvu Backend" },
+  { name: "pennylane", pkg: "pip install pennylane", desc: "Quantum Machine Learning" },
+  { name: "cirq", pkg: "pip install cirq", desc: "Google Cirq Framework" },
+  { name: "amazon-braket-sdk", pkg: "pip install amazon-braket-sdk", desc: "AWS Braket SDK" },
+  { name: "azure-quantum", pkg: "pip install azure-quantum", desc: "Microsoft Azure Quantum" },
+  { name: "stim", pkg: "pip install stim", desc: "Stabilizer Circuit Engine" },
+];
+
 export function FileExplorer() {
   const model = useCircuitStore((s) => s.model);
   const loadModel = useCircuitStore((s) => s.loadModel);
   const setQasmDraft = useCircuitStore((s) => s.setQasmDraft);
 
+  const [tab, setTab] = useState<"files" | "sdks">("files");
+  const [copiedPkg, setCopiedPkg] = useState<string | null>(null);
   const [folderName, setFolderName] = useState("qzrq-workspace");
   const [files, setFiles] = useState<WorkspaceFile[]>(DEFAULT_FILES);
   const [activeFile, setActiveFile] = useState<string>("bell_state.qasm");
@@ -83,79 +95,139 @@ export function FileExplorer() {
     setFiles((prev) => prev.filter((f) => f.name !== name));
   };
 
+  const copySdk = async (pkg: string) => {
+    try {
+      await navigator.clipboard.writeText(pkg);
+      setCopiedPkg(pkg);
+      setTimeout(() => setCopiedPkg(null), 1500);
+    } catch {
+      /* ignore */
+    }
+  };
+
   return (
     <aside className="flex h-full flex-col border-r border-line bg-surface">
-      <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <span className="truncate font-mono text-[11px] font-semibold tracking-wider text-secondary-fg uppercase">
-          {folderName}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setCreating((v) => !v)}
-            className="ide-icon-btn h-6 w-6"
-            title="New File"
-            aria-label="New File"
-          >
-            <FilePlus2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenFolder}
-            className="ide-icon-btn h-6 w-6"
-            title="Open Folder"
-            aria-label="Open Folder"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-          </button>
-        </div>
+      {/* Tabs: Files | SDKs */}
+      <div className="grid grid-cols-2 border-b border-line">
+        <button
+          type="button"
+          onClick={() => setTab("files")}
+          className={`flex items-center justify-center gap-1 border-b-2 py-2 text-[11px] font-semibold uppercase ${
+            tab === "files" ? "border-accent text-accent" : "border-transparent text-secondary-fg hover:text-fg"
+          }`}
+        >
+          <FolderOpen className="h-3 w-3" />
+          <span>Files</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("sdks")}
+          className={`flex items-center justify-center gap-1 border-b-2 py-2 text-[11px] font-semibold uppercase ${
+            tab === "sdks" ? "border-accent text-accent" : "border-transparent text-secondary-fg hover:text-fg"
+          }`}
+        >
+          <Package className="h-3 w-3" />
+          <span>SDKs</span>
+        </button>
       </div>
 
-      {creating && (
-        <form onSubmit={handleCreateFile} className="border-b border-line p-2">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="circuit.qasm"
-            autoFocus
-            className="ide-input h-7 font-mono text-xs"
-          />
-        </form>
-      )}
-
-      <div className="lab-scroll flex-1 overflow-y-auto p-1.5">
-        {files.map((file) => {
-          const active = file.name === activeFile;
-          return (
-            <div
-              key={file.name}
-              className={`group flex items-center justify-between rounded px-2 py-1.5 text-xs ${
-                active ? "bg-accent/15 text-accent" : "text-secondary-fg hover:bg-raised hover:text-fg"
-              }`}
-            >
+      {tab === "files" ? (
+        <>
+          <div className="flex items-center justify-between border-b border-line px-3 py-2">
+            <span className="truncate font-mono text-[11px] font-semibold tracking-wider text-secondary-fg uppercase">
+              {folderName}
+            </span>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => openFile(file)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                onClick={() => setCreating((v) => !v)}
+                className="ide-icon-btn h-6 w-6"
+                title="New File"
+                aria-label="New File"
               >
-                <FileCode2 className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate font-mono">{file.name}</span>
+                <FilePlus2 className="h-3.5 w-3.5" />
               </button>
-              {files.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteFile(file.name)}
-                  className="hidden text-muted hover:text-danger group-hover:inline-flex"
-                  aria-label={`Delete ${file.name}`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleOpenFolder}
+                className="ide-icon-btn h-6 w-6"
+                title="Open Folder"
+                aria-label="Open Folder"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+              </button>
             </div>
-          );
-        })}
-      </div>
+          </div>
+
+          {creating && (
+            <form onSubmit={handleCreateFile} className="border-b border-line p-2">
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="circuit.qasm"
+                autoFocus
+                className="ide-input h-7 font-mono text-xs"
+              />
+            </form>
+          )}
+
+          <div className="lab-scroll flex-1 overflow-y-auto p-1.5">
+            {files.map((file) => {
+              const active = file.name === activeFile;
+              return (
+                <div
+                  key={file.name}
+                  className={`group flex items-center justify-between rounded px-2 py-1.5 text-xs ${
+                    active ? "bg-accent/15 text-accent" : "text-secondary-fg hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openFile(file)}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate font-mono">{file.name}</span>
+                  </button>
+                  {files.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFile(file.name)}
+                      className="hidden text-muted hover:text-danger group-hover:inline-flex"
+                      aria-label={`Delete ${file.name}`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div className="lab-scroll flex-1 space-y-1.5 overflow-y-auto p-2">
+          {QUANTUM_SDKS.map((sdk) => (
+            <button
+              key={sdk.name}
+              type="button"
+              onClick={() => copySdk(sdk.pkg)}
+              title={`Click to copy: ${sdk.pkg}`}
+              className="flex w-full items-center justify-between rounded border border-line bg-bg/60 px-2.5 py-2 text-left transition-colors hover:border-accent/50"
+            >
+              <div className="min-w-0">
+                <div className="truncate font-mono text-xs font-semibold text-fg">{sdk.name}</div>
+                <div className="truncate text-[10px] text-secondary-fg">{sdk.desc}</div>
+              </div>
+              {copiedPkg === sdk.pkg ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-success" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0 text-muted" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }

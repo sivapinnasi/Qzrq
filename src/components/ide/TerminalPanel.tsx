@@ -1,13 +1,10 @@
 import { useState } from "react";
 import { Terminal } from "lucide-react";
 import { useCircuitStore } from "@/lib/circuit-store";
-import { simulateCircuit } from "@/lib/local-simulator";
 import { emitQasm } from "@/lib/qasm";
 
 export function TerminalPanel() {
   const model = useCircuitStore((s) => s.model);
-  const shots = useCircuitStore((s) => s.shots);
-  const setJobState = useCircuitStore((s) => s.setJobState);
 
   const [input, setInput] = useState("");
   const [logs, setLogs] = useState<string[]>([
@@ -20,9 +17,7 @@ export function TerminalPanel() {
     const next = [...logs, `$ ${cmd}`];
 
     if (cmd === "help") {
-      next.push(
-        "Commands: sim | qasm | stats | clear",
-      );
+      next.push("Commands: qasm | stats | clear");
     } else if (cmd === "clear") {
       setLogs([]);
       setInput("");
@@ -32,25 +27,6 @@ export function TerminalPanel() {
       next.push(`Qubits: ${model.nQubits} | Gates: ${model.ops.length} | Depth: ${depth}`);
     } else if (cmd === "qasm") {
       next.push(emitQasm(model).trim());
-    } else if (cmd === "sim") {
-      const counts = simulateCircuit(model, shots);
-      setJobState({
-        jobPhase: "done",
-        jobError: null,
-        activeJob: {
-          id: `term-sim-${Date.now()}`,
-          name: "terminal-sim",
-          status: "completed",
-          shots,
-          counts,
-        },
-      });
-      const top = Object.entries(counts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([k, v]) => `|${k}⟩: ${v}`)
-        .join(", ");
-      next.push(`Simulated ${shots} shots -> ${top}`);
     } else {
       next.push(`Unknown command: ${cmd}. Type 'help'.`);
     }
@@ -86,7 +62,7 @@ export function TerminalPanel() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="sim, qasm, stats, clear..."
+          placeholder="qasm, stats, clear..."
           className="w-full bg-transparent font-mono text-xs text-fg focus:outline-none"
         />
       </form>

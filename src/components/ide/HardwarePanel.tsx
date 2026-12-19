@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Loader2, Play } from "lucide-react";
+import { Download, Eye, EyeOff, Loader2, Play } from "lucide-react";
 import { useCircuitStore } from "@/lib/circuit-store";
 import { emitQasm } from "@/lib/qasm";
 import { OjanvuError, listJobs } from "@/lib/ojanvu-api";
@@ -52,7 +52,43 @@ export function HardwarePanel() {
   );
 
   useEffect(() => {
-    return () => {
+    const exportResults = (format: "json" | "csv") => {
+    if (!activeJob || !counts) return;
+    let content = "";
+    let mime = "application/json";
+    if (format === "json") {
+      content = JSON.stringify(
+        {
+          id: activeJob.job_id ?? activeJob.id,
+          name: activeJob.name,
+          status: activeJob.status,
+          shots: totalCounts,
+          counts,
+          probabilities: Object.fromEntries(
+            Object.entries(counts).map(([k, v]) => [k, v / (totalCounts || 1)]),
+          ),
+        },
+        null,
+        2,
+      );
+    } else {
+      mime = "text/csv";
+      const rows = ["bitstring,count,probability"];
+      for (const [k, v] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+        rows.push(`${k},${v},${(v / (totalCounts || 1)).toFixed(6)}`);
+      }
+      content = rows.join("\n");
+    }
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeJob.name || "qzrq-results"}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return () => {
       if (pollRef.current) window.clearInterval(pollRef.current);
     };
   }, []);
@@ -128,6 +164,42 @@ export function HardwarePanel() {
         jobError: err instanceof Error ? err.message : "Submission failed.",
       });
     }
+  };
+
+  const exportResults = (format: "json" | "csv") => {
+    if (!activeJob || !counts) return;
+    let content = "";
+    let mime = "application/json";
+    if (format === "json") {
+      content = JSON.stringify(
+        {
+          id: activeJob.job_id ?? activeJob.id,
+          name: activeJob.name,
+          status: activeJob.status,
+          shots: totalCounts,
+          counts,
+          probabilities: Object.fromEntries(
+            Object.entries(counts).map(([k, v]) => [k, v / (totalCounts || 1)]),
+          ),
+        },
+        null,
+        2,
+      );
+    } else {
+      mime = "text/csv";
+      const rows = ["bitstring,count,probability"];
+      for (const [k, v] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+        rows.push(`${k},${v},${(v / (totalCounts || 1)).toFixed(6)}`);
+      }
+      content = rows.join("\n");
+    }
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeJob.name || "qzrq-results"}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -246,14 +318,69 @@ export function HardwarePanel() {
             <h3 className="text-xs font-semibold tracking-wider text-secondary-fg uppercase">
               Results
             </h3>
-            <span className="font-mono text-[11px] text-muted">{totalCounts} shots</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => exportResults("json")}
+                className="ide-btn h-6 px-1.5 text-[10px]"
+                title="Export JSON"
+              >
+                <Download className="h-3 w-3" />
+                <span>JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => exportResults("csv")}
+                className="ide-btn h-6 px-1.5 text-[10px]"
+                title="Export CSV"
+              >
+                <Download className="h-3 w-3" />
+                <span>CSV</span>
+              </button>
+            </div>
           </div>
           <div className="space-y-1.5">
             {Object.entries(counts)
               .sort((a, b) => b[1] - a[1])
               .map(([bitstring, count]) => {
                 const pct = (count / totalCounts) * 100;
-                return (
+                const exportResults = (format: "json" | "csv") => {
+    if (!activeJob || !counts) return;
+    let content = "";
+    let mime = "application/json";
+    if (format === "json") {
+      content = JSON.stringify(
+        {
+          id: activeJob.job_id ?? activeJob.id,
+          name: activeJob.name,
+          status: activeJob.status,
+          shots: totalCounts,
+          counts,
+          probabilities: Object.fromEntries(
+            Object.entries(counts).map(([k, v]) => [k, v / (totalCounts || 1)]),
+          ),
+        },
+        null,
+        2,
+      );
+    } else {
+      mime = "text/csv";
+      const rows = ["bitstring,count,probability"];
+      for (const [k, v] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+        rows.push(`${k},${v},${(v / (totalCounts || 1)).toFixed(6)}`);
+      }
+      content = rows.join("\n");
+    }
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeJob.name || "qzrq-results"}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
                   <div key={bitstring} className="space-y-0.5">
                     <div className="flex justify-between font-mono text-[11px]">
                       <span className="text-fg">|{bitstring}⟩</span>

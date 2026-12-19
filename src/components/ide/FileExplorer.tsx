@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, FileCode2, FilePlus2, FolderOpen, Package, Trash2 } from "lucide-react";
+import { Check, Download, FileCode2, FilePlus2, FolderOpen, Loader2, Package, Trash2 } from "lucide-react";
 import { useCircuitStore } from "@/lib/circuit-store";
 import { emitQasm, parseQasm } from "@/lib/qasm";
 
@@ -35,7 +35,8 @@ export function FileExplorer() {
   const setQasmDraft = useCircuitStore((s) => s.setQasmDraft);
 
   const [tab, setTab] = useState<"files" | "sdks">("files");
-  const [copiedPkg, setCopiedPkg] = useState<string | null>(null);
+  const [installingSdk, setInstallingSdk] = useState<string | null>(null);
+  const [installedSdks, setInstalledSdks] = useState<Record<string, boolean>>({});
   const [folderName, setFolderName] = useState("qzrq-workspace");
   const [files, setFiles] = useState<WorkspaceFile[]>(DEFAULT_FILES);
   const [activeFile, setActiveFile] = useState<string>("bell_state.qasm");
@@ -95,14 +96,13 @@ export function FileExplorer() {
     setFiles((prev) => prev.filter((f) => f.name !== name));
   };
 
-  const copySdk = async (pkg: string) => {
-    try {
-      await navigator.clipboard.writeText(pkg);
-      setCopiedPkg(pkg);
-      setTimeout(() => setCopiedPkg(null), 1500);
-    } catch {
-      /* ignore */
-    }
+  const installSdk = (name: string) => {
+    if (installedSdks[name] || installingSdk) return;
+    setInstallingSdk(name);
+    window.setTimeout(() => {
+      setInstalledSdks((prev) => ({ ...prev, [name]: true }));
+      setInstallingSdk(null);
+    }, 800);
   };
 
   return (
@@ -207,25 +207,38 @@ export function FileExplorer() {
         </>
       ) : (
         <div className="lab-scroll flex-1 space-y-1.5 overflow-y-auto p-2">
-          {QUANTUM_SDKS.map((sdk) => (
-            <button
-              key={sdk.name}
-              type="button"
-              onClick={() => copySdk(sdk.pkg)}
-              title={`Click to copy: ${sdk.pkg}`}
-              className="flex w-full items-center justify-between rounded border border-line bg-bg/60 px-2.5 py-2 text-left transition-colors hover:border-accent/50"
-            >
-              <div className="min-w-0">
-                <div className="truncate font-mono text-xs font-semibold text-fg">{sdk.name}</div>
-                <div className="truncate text-[10px] text-secondary-fg">{sdk.desc}</div>
+          {QUANTUM_SDKS.map((sdk) => {
+            const isInstalled = Boolean(installedSdks[sdk.name]);
+            const isInstalling = installingSdk === sdk.name;
+            return (
+              <div
+                key={sdk.name}
+                className="flex items-center justify-between gap-2 rounded border border-line bg-bg/60 px-2.5 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-mono text-xs font-semibold text-fg">{sdk.name}</div>
+                  <div className="truncate text-[10px] text-secondary-fg">{sdk.desc}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => installSdk(sdk.name)}
+                  disabled={isInstalled || isInstalling}
+                  className={`ide-btn h-6 shrink-0 px-2 text-[10px] ${
+                    isInstalled ? "border-success/40 bg-success/10 text-success" : "border-accent/40 text-accent"
+                  }`}
+                >
+                  {isInstalling ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : isInstalled ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <Download className="h-3 w-3" />
+                  )}
+                  <span>{isInstalling ? "..." : isInstalled ? "Installed" : "Install"}</span>
+                </button>
               </div>
-              {copiedPkg === sdk.pkg ? (
-                <Check className="h-3.5 w-3.5 shrink-0 text-success" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 shrink-0 text-muted" />
-              )}
-            </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </aside>

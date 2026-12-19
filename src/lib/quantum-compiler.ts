@@ -8,6 +8,7 @@ export type BackendCapability = {
   maxQubits: number | null;
   nativeGates: string[] | null;
   connectivity: Array<[number, number]> | null;
+  directed?: boolean;
   maxShots: number | null;
 };
 
@@ -19,11 +20,35 @@ export type CompilationReport = {
   finalGateCount: number;
   originalDepth: number;
   finalDepth: number;
+  insertedSwaps: number;
+  initialMapping: number[];
+  finalMapping: number[];
   warnings: string[];
   unsupportedGates: string[];
   compiledModel: CircuitModel;
   qasm: string;
 };
+
+function findShortestPath(
+  adj: Map<number, number[]>,
+  start: number,
+  goal: number,
+): number[] | null {
+  const queue: number[][] = [[start]];
+  const visited = new Set<number>([start]);
+  while (queue.length > 0) {
+    const path = queue.shift()!;
+    const node = path[path.length - 1]!;
+    if (node === goal) return path;
+    for (const next of adj.get(node) ?? []) {
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push([...path, next]);
+      }
+    }
+  }
+  return null;
+}
 
 export function compileCircuit(
   model: CircuitModel,
@@ -32,6 +57,8 @@ export function compileCircuit(
   const warnings: string[] = [];
   const unsupportedGates: string[] = [];
   const origStats = analyzeCircuit(model);
+
+  const initialMapping = Array.from({ length: model.nQubits }, (_, i) => i);
 
   if (capability.maxQubits !== null && model.nQubits > capability.maxQubits) {
     return {
@@ -42,6 +69,9 @@ export function compileCircuit(
       finalGateCount: origStats.totalGates,
       originalDepth: origStats.depth,
       finalDepth: origStats.depth,
+      insertedSwaps: 0,
+      initialMapping,
+      finalMapping: initialMapping,
       warnings: [
         `Circuit requires ${model.nQubits} qubits, but ${capability.backendId} supports max ${capability.maxQubits}.`,
       ],
@@ -106,6 +136,9 @@ export function compileCircuit(
       finalGateCount: origStats.totalGates,
       originalDepth: origStats.depth,
       finalDepth: origStats.depth,
+      insertedSwaps: 0,
+      initialMapping,
+      finalMapping: initialMapping,
       warnings: [`Unsupported gates for ${capability.backendId}: ${[...new Set(unsupportedGates)].join(", ")}`],
       unsupportedGates: [...new Set(unsupportedGates)],
       compiledModel: model,
@@ -113,10 +146,86 @@ export function compileCircuit(
     };
   }
 
+  // Topology-aware routing pass when connectivity is provided
+  let routedOps = decomposedOps;
+  let insertedSwaps = 0;
+  const mapping = [...initialMapping];
+
+  if (capability.connectivity) {
+    const adj = new Map<number, number[]>();
+    for (const [u, v] of capability.connectivity) {
+      adj.set(u, [...(adj.get(u) ?? []), v]);
+      if (!capability.directed) {
+        adj.set(v, [...(adj.get(v) ?? []), u]);
+      }
+    }
+
+    const nextOps: CircuitOp[] = [];
+    let routeOffset = 0;
+    for (const op of decomposedOps) {
+      if (op.qubits.length !== 2) {
+        nextOps.push({
+          ...op,
+          qubits: op.qubits.map((q) => mapping[q] ?? q),
+          column: op.column + routeOffset,
+        });
+        continue;
+      }
+
+      const p0 = mapping[op.qubits[0]!]!;
+      const p1 = mapping[op.qubits[1]!]!;
+      if ((adj.get(p0) ?? []).includes(p1)) {
+        nextOps.push({ ...op, qubits: [p0, p1], column: op.column + routeOffset });
+        continue;
+      }
+
+      const path = findShortestPath(adj, p0, p1);
+      if (!path || path.length < 2) {
+        return {
+          success: false,
+          providerId: capability.providerId,
+          backendId: capability.backendId,
+          originalGateCount: origStats.totalGates,
+          finalGateCount: origStats.totalGates,
+          originalDepth: origStats.depth,
+          finalDepth: origStats.depth,
+          insertedSwaps,
+          initialMapping,
+          finalMapping: mapping,
+          warnings: [`Disconnected coupling graph between q${p0} and q${p1}.`],
+          unsupportedGates: [],
+          compiledModel: model,
+          qasm: emitQasm(model),
+        };
+      }
+
+      for (let i = 0; i < path.length - 2; i++) {
+        const u = path[i]!;
+        const v = path[i + 1]!;
+        const baseCol = op.column + routeOffset;
+        if (!nativeSet || nativeSet.has("swap")) {
+          nextOps.push({ id: newId(), gate: "swap", qubits: [u, v], params: [], column: baseCol });
+          routeOffset += 1;
+        } else {
+          nextOps.push(
+            { id: newId(), gate: "cx", qubits: [u, v], params: [], column: baseCol },
+            { id: newId(), gate: "cx", qubits: [v, u], params: [], column: baseCol + 1 },
+            { id: newId(), gate: "cx", qubits: [u, v], params: [], column: baseCol + 2 },
+          );
+          routeOffset += 3;
+        }
+        insertedSwaps += 1;
+      }
+      const newP0 = path[path.length - 2]!;
+      nextOps.push({ ...op, qubits: [newP0, p1], column: op.column + routeOffset });
+    }
+    routedOps = nextOps;
+  }
+
   const opt = optimizeCircuit({
     ...model,
-    nColumns: Math.max(model.nColumns, ...decomposedOps.map((o) => o.column + 2), 6),
-    ops: decomposedOps,
+    nColumns: Math.max(model.nColumns, ...routedOps.map((o) => o.column + 2), 6),
+    ops: routedOps,
   });
 
   const finalStats = analyzeCircuit(opt.model);
@@ -129,6 +238,9 @@ export function compileCircuit(
     finalGateCount: finalStats.totalGates,
     originalDepth: origStats.depth,
     finalDepth: finalStats.depth,
+    insertedSwaps,
+    initialMapping,
+    finalMapping: mapping,
     warnings,
     unsupportedGates: [],
     compiledModel: opt.model,

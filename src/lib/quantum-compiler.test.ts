@@ -52,3 +52,35 @@ test("Compiler rejects circuits exceeding backend maxQubits", () => {
   assert.equal(report.success, false);
   assert.ok(report.warnings[0]?.includes("8 qubits"));
 });
+
+test("Compiler routes non-adjacent CX on linear coupling map and rejects disconnected graphs", () => {
+  const linearBackend: BackendCapability = {
+    providerId: "ibm",
+    backendId: "linear-3q",
+    maxQubits: 3,
+    nativeGates: ["h", "cx"],
+    connectivity: [
+      [0, 1],
+      [1, 2],
+    ],
+    maxShots: 1000,
+  };
+
+  const model: CircuitModel = {
+    nQubits: 3,
+    nColumns: 4,
+    ops: [{ id: "1", gate: "cx", qubits: [0, 2], params: [], column: 0 }],
+  };
+
+  const routed = compileCircuit(model, linearBackend);
+  assert.equal(routed.success, true);
+  assert.equal(routed.insertedSwaps, 1);
+
+  const disconnectedBackend: BackendCapability = {
+    ...linearBackend,
+    connectivity: [[0, 1]],
+  };
+  const failed = compileCircuit(model, disconnectedBackend);
+  assert.equal(failed.success, false);
+  assert.ok(failed.warnings[0]?.includes("Disconnected"));
+});

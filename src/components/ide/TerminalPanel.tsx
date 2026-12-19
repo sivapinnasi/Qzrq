@@ -3,6 +3,7 @@ import { Terminal } from "lucide-react";
 
 type TauriInternals = {
   invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+  transformCallback?: (cb: (event: { payload: string }) => void) => number;
 };
 
 export function TerminalPanel() {
@@ -18,14 +19,19 @@ export function TerminalPanel() {
     }
 
     const tauri = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
-    let unlisten: (() => void) | undefined;
 
     const setup = async () => {
       try {
-        const { listen } = await import("@tauri-apps/api/event");
-        unlisten = await listen<string>("pty-output", (event) => {
-          setOutput((prev) => (prev + event.payload).slice(-16000));
-        });
+        if (tauri?.transformCallback && tauri?.invoke) {
+          const handlerId = tauri.transformCallback((event) => {
+            setOutput((prev) => (prev + (event?.payload ?? "")).slice(-16000));
+          });
+          await tauri.invoke("plugin:event|listen", {
+            event: "pty-output",
+            target: { kind: "Any" },
+            handler: handlerId,
+          });
+        }
         await tauri?.invoke?.("spawn_shell");
       } catch (err) {
         setOutput(`Failed to start system shell: ${String(err)}`);
@@ -33,9 +39,6 @@ export function TerminalPanel() {
     };
 
     void setup();
-    return () => {
-      unlisten?.();
-    };
   }, [isDesktop]);
 
   useEffect(() => {

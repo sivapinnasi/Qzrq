@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exportProjectArchive, validateProjectArchive } from "./research-archive.ts";
+import {
+  exportProjectArchive,
+  importProjectArchive,
+  previewProjectArchive,
+  validateProjectArchive,
+} from "./research-archive.ts";
 import {
   createCircuitRevision,
   createExperiment,
@@ -32,4 +37,15 @@ test("Project archive exports and validates cleanly", () => {
 
   assert.equal(validateProjectArchive(archive).valid, true);
   assert.equal(validateProjectArchive({ schemaVersion: "0.0.1" }).valid, false);
+
+  const preview = previewProjectArchive(archive);
+  assert.equal(preview.valid, true);
+  assert.equal(preview.revisionCount, 1);
+  assert.equal(preview.experimentCount, 1);
+
+  const imported = importProjectArchive(archive, new Set());
+  assert.equal(imported.success, true);
+
+  const duplicate = importProjectArchive(archive, new Set([proj.id]));
+  assert.equal(duplicate.success, false);
 });

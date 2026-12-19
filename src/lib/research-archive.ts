@@ -60,3 +60,49 @@ export function validateProjectArchive(archive: unknown): {
   }
   return { valid: errors.length === 0, errors };
 }
+
+export function previewProjectArchive(archive: unknown): {
+  valid: boolean;
+  errors: string[];
+  projectName: string | null;
+  revisionCount: number;
+  experimentCount: number;
+} {
+  const validation = validateProjectArchive(archive);
+  if (!validation.valid) {
+    return {
+      valid: false,
+      errors: validation.errors,
+      projectName: null,
+      revisionCount: 0,
+      experimentCount: 0,
+    };
+  }
+  const rec = archive as ResearchProjectArchive;
+  return {
+    valid: true,
+    errors: [],
+    projectName: rec.project.name,
+    revisionCount: rec.revisions.length,
+    experimentCount: rec.experiments.length,
+  };
+}
+
+export function importProjectArchive(
+  archive: unknown,
+  existingProjectIds: Set<string>,
+): { success: boolean; errors: string[]; archive: ResearchProjectArchive | null } {
+  const validation = validateProjectArchive(archive);
+  if (!validation.valid) {
+    return { success: false, errors: validation.errors, archive: null };
+  }
+  const rec = archive as ResearchProjectArchive;
+  if (existingProjectIds.has(rec.project.id)) {
+    return {
+      success: false,
+      errors: [`Duplicate project ID: ${rec.project.id}`],
+      archive: null,
+    };
+  }
+  return { success: true, errors: [], archive: rec };
+}

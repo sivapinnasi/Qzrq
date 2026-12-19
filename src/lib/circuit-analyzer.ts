@@ -1,5 +1,17 @@
 import type { CanonicalCircuitIR } from "./circuit-ir.ts";
+import type { CapabilityProvenance, ProviderTargetProfile } from "./multi-backend-compiler.ts";
 import type { BackendCapability } from "./quantum-compiler.ts";
+
+export type VerificationStatus = "VALID" | "VALID_WITH_WARNINGS" | "INVALID" | "INCONCLUSIVE";
+
+export type CircuitVerificationReport = {
+  status: VerificationStatus;
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+  provenance: CapabilityProvenance | null;
+  diagnostics: CircuitDiagnostic[];
+};
 
 export type DiagnosticSeverity = "ERROR" | "WARNING" | "INFO";
 
@@ -85,4 +97,32 @@ export function analyzeCircuitStatic(
   }
 
   return diagnostics;
+}
+
+export function verifyCircuit(
+  ir: CanonicalCircuitIR,
+  target?: ProviderTargetProfile,
+): CircuitVerificationReport {
+  const diagnostics = analyzeCircuitStatic(ir, target);
+  const errorCount = diagnostics.filter((d) => d.severity === "ERROR").length;
+  const warningCount = diagnostics.filter((d) => d.severity === "WARNING").length;
+  const infoCount = diagnostics.filter((d) => d.severity === "INFO").length;
+
+  let status: VerificationStatus = "VALID";
+  if (errorCount > 0) {
+    status = "INVALID";
+  } else if (target && (target.provenance === "unknown" || !target.nativeGates)) {
+    status = "INCONCLUSIVE";
+  } else if (warningCount > 0) {
+    status = "VALID_WITH_WARNINGS";
+  }
+
+  return {
+    status,
+    errorCount,
+    warningCount,
+    infoCount,
+    provenance: target?.provenance ?? null,
+    diagnostics,
+  };
 }

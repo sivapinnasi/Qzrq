@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⚛️ Qzrq — Quantum Circuit Builder & IDE
+# ⚛️ Qzrq — Independent Quantum Software Development Environment (QSDE)
 
 **Design quantum circuits visually, edit OpenQASM 2.0 in real time, and run on live quantum hardware.**
 

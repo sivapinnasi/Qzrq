@@ -1,4 +1,4 @@
-# Qzrq / QStudio V1 — Development Status
+# Qzrq V1 — Development Status
 
 **Environment:** Windows · Node.js `v24.17.0` · npm `11.13.0` · Python `3.14.6` · Rust `1.98.1`
 

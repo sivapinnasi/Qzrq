@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Boxes, Code2, Cpu, Workflow } from "lucide-react";
 import { TopNav } from "@/components/ide/TopNav";
+import { FileExplorer } from "@/components/ide/FileExplorer";
 import { GateLibrary } from "@/components/ide/GateLibrary";
 import { CircuitToolbar } from "@/components/ide/CircuitToolbar";
 import { CircuitCanvas } from "@/components/ide/CircuitCanvas";
@@ -119,9 +120,12 @@ function Home() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-fg">
       <TopNav />
 
-      {/* Desktop 3-column IDE */}
+      {/* Desktop IDE */}
       <div className="hidden min-h-0 flex-1 lg:flex">
-        <div className="w-56 shrink-0 border-r border-line">
+        <div className="w-48 shrink-0">
+          <FileExplorer />
+        </div>
+        <div className="w-52 shrink-0 border-r border-line">
           <GateLibrary />
         </div>
 

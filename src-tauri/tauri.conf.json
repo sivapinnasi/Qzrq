@@ -6,8 +6,8 @@
   "build": {
     "beforeDevCommand": "npm run dev -- --port 3000",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../.vercel/output/static"
+    "beforeBuildCommand": "npx vite build --config vite.spa.config.ts",
+    "frontendDist": "../dist"
   },
   "app": {
     "windows": [

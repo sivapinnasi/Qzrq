@@ -7,6 +7,7 @@ import { CircuitToolbar } from "@/components/ide/CircuitToolbar";
 import { CircuitCanvas } from "@/components/ide/CircuitCanvas";
 import { GateInspector } from "@/components/ide/GateInspector";
 import { QasmEditorPanel } from "@/components/ide/QasmEditorPanel";
+import { TerminalPanel } from "@/components/ide/TerminalPanel";
 import { HardwarePanel } from "@/components/ide/HardwarePanel";
 import { useCircuitStore } from "@/lib/circuit-store";
 import { fetchDevices } from "@/lib/ojanvu-api";
@@ -129,6 +130,7 @@ function Home() {
           <CircuitCanvas />
           <GateInspector />
           <QasmEditorPanel />
+          <TerminalPanel />
         </main>
 
         <div className="w-72 shrink-0 border-l border-line">

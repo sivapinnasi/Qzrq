@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Loader2, Play } from "lucide-react";
+import { Eye, EyeOff, Loader2, Play, Zap } from "lucide-react";
 import { useCircuitStore } from "@/lib/circuit-store";
+import { simulateCircuit } from "@/lib/local-simulator";
 import { emitQasm } from "@/lib/qasm";
 import { OjanvuError, listJobs } from "@/lib/ojanvu-api";
 import {
@@ -56,6 +57,25 @@ export function HardwarePanel() {
       if (pollRef.current) window.clearInterval(pollRef.current);
     };
   }, []);
+
+  const handleLocalSim = () => {
+    if (model.ops.length === 0) {
+      setJobState({ jobPhase: "error", jobError: "Add gates to the circuit first." });
+      return;
+    }
+    const simCounts = simulateCircuit(model, shots);
+    setJobState({
+      jobPhase: "done",
+      jobError: null,
+      activeJob: {
+        id: `local-sim-${Date.now()}`,
+        name: `${jobName || "circuit"} (local-sim)`,
+        status: "completed",
+        shots,
+        counts: simCounts,
+      },
+    });
+  };
 
   const handleRun = async () => {
     if (!apiKey.trim()) {
@@ -219,24 +239,36 @@ export function HardwarePanel() {
 
         {jobError && <p className="text-xs text-danger">{jobError}</p>}
 
-        <button
-          type="button"
-          onClick={handleRun}
-          disabled={jobPhase === "submitting" || jobPhase === "polling"}
-          className="ide-primary-btn w-full"
-        >
-          {jobPhase === "submitting" || jobPhase === "polling" ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>{jobPhase === "submitting" ? "Submitting..." : "Running..."}</span>
-            </>
-          ) : (
-            <>
-              <Play className="h-4 w-4" />
-              <span>Run on {provider.name}</span>
-            </>
-          )}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleLocalSim}
+            className="ide-btn h-9 border-accent/40 bg-accent/10 text-accent"
+            title="Run locally in browser state-vector simulator"
+          >
+            <Zap className="h-3.5 w-3.5" />
+            <span>Local Sim</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRun}
+            disabled={jobPhase === "submitting" || jobPhase === "polling"}
+            className="ide-primary-btn"
+          >
+            {jobPhase === "submitting" || jobPhase === "polling" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Running...</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4" />
+                <span>Run Cloud</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Results */}

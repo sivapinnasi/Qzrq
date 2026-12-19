@@ -3,7 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Planck Bench";
+const APP_NAME = "Qzrq — Independent Quantum Software Development Environment (QSDE)";
 
 export const Route = createRootRoute({
   head: () => ({

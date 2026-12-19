@@ -2,15 +2,20 @@
 
 use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 use std::io::{Read, Write};
-use std::sync::Mutex;
-use tauri::{Emitter, State};
+use std::sync::{Arc, Mutex};
+use tauri::State;
 
 struct PtyState {
     writer: Mutex<Option<Box<dyn Write + Send>>>,
+    output: Arc<Mutex<String>>,
 }
 
 #[tauri::command]
-fn spawn_shell(app: tauri::AppHandle, state: State<PtyState>) -> Result<(), String> {
+fn spawn_shell(state: State<PtyState>) -> Result<(), String> {
+    if state.writer.lock().map_err(|e| e.to_string())?.is_some() {
+        return Ok(());
+    }
+
     let pty_system = NativePtySystem::default();
     let pair = pty_system
         .openpty(PtySize {
@@ -33,6 +38,7 @@ fn spawn_shell(app: tauri::AppHandle, state: State<PtyState>) -> Result<(), Stri
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
     *state.writer.lock().map_err(|e| e.to_string())? = Some(writer);
 
+    let out_buf = Arc::clone(&state.output);
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
         while let Ok(n) = reader.read(&mut buf) {
@@ -40,7 +46,9 @@ fn spawn_shell(app: tauri::AppHandle, state: State<PtyState>) -> Result<(), Stri
                 break;
             }
             let text = String::from_utf8_lossy(&buf[..n]).to_string();
-            let _ = app.emit("pty-output", text);
+            if let Ok(mut guard) = out_buf.lock() {
+                guard.push_str(&text);
+            }
         }
     });
 
@@ -56,12 +64,20 @@ fn write_shell(data: String, state: State<PtyState>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn read_shell(state: State<PtyState>) -> Result<String, String> {
+    let mut guard = state.output.lock().map_err(|e| e.to_string())?;
+    let drained = std::mem::take(&mut *guard);
+    Ok(drained)
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(PtyState {
             writer: Mutex::new(None),
+            output: Arc::new(Mutex::new(String::new())),
         })
-        .invoke_handler(tauri::generate_handler![spawn_shell, write_shell])
+        .invoke_handler(tauri::generate_handler![spawn_shell, write_shell, read_shell])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -39,13 +39,13 @@ export function CircuitToolbar() {
           </button>
         </div>
 
-        <span className="font-mono text-[11px] text-muted">
+        <span className="whitespace-nowrap font-mono text-[11px] text-muted">
           {model.ops.length} gates · depth {depth}
         </span>
       </div>
 
       <div className="flex items-center gap-1.5">
-        <button type="button" onClick={measureAll} className="ide-btn">
+        <button type="button" onClick={measureAll} className="ide-btn whitespace-nowrap">
           <Activity className="h-3.5 w-3.5" />
           <span>Measure All</span>
         </button>

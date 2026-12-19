@@ -3,7 +3,6 @@ import { Terminal } from "lucide-react";
 
 type TauriInternals = {
   invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
-  transformCallback?: (cb: (event: { payload: string }) => void) => number;
 };
 
 export function TerminalPanel() {
@@ -19,26 +18,30 @@ export function TerminalPanel() {
     }
 
     const tauri = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
+    let timer: number | undefined;
 
     const setup = async () => {
       try {
-        if (tauri?.transformCallback && tauri?.invoke) {
-          const handlerId = tauri.transformCallback((event) => {
-            setOutput((prev) => (prev + (event?.payload ?? "")).slice(-16000));
-          });
-          await tauri.invoke("plugin:event|listen", {
-            event: "pty-output",
-            target: { kind: "Any" },
-            handler: handlerId,
-          });
-        }
         await tauri?.invoke?.("spawn_shell");
+        timer = window.setInterval(async () => {
+          try {
+            const chunk = (await tauri?.invoke?.("read_shell")) as string | undefined;
+            if (chunk) {
+              setOutput((prev) => (prev + chunk).slice(-16000));
+            }
+          } catch {
+            /* ignore */
+          }
+        }, 100);
       } catch (err) {
         setOutput(`Failed to start system shell: ${String(err)}`);
       }
     };
 
     void setup();
+    return () => {
+      if (timer) window.clearInterval(timer);
+    };
   }, [isDesktop]);
 
   useEffect(() => {
@@ -98,7 +101,11 @@ export function TerminalPanel() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={!isDesktop}
-          placeholder={isDesktop ? "Enter shell command (python, pip, dir, ls...)" : "Desktop App required for system shell"}
+          placeholder={
+            isDesktop
+              ? "Enter shell command (python, pip, dir, ls...)"
+              : "Desktop App required for system shell"
+          }
           className="w-full bg-transparent font-mono text-xs text-fg focus:outline-none disabled:opacity-50"
         />
       </form>

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Check, Heart, Menu, Redo2, Save, Undo2, X } from "lucide-react";
+import { Check, ExternalLink, Heart, Menu, Redo2, Save, Undo2, X } from "lucide-react";
 import { useCircuitStore } from "@/lib/circuit-store";
 
 export function TopNav() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isBench = pathname === "/bench";
+  const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const apiKey = useCircuitStore((s) => s.apiKey);
@@ -55,22 +56,36 @@ export function TopNav() {
           </Link>
         </div>
 
-        {/* Center: Navigation Links */}
-        <nav className="hidden flex-1 items-center justify-center gap-1 lg:flex">
-          {links.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={navLinkClass}
-              activeProps={{ className: activeClass }}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        {/* Center: Navigation Links (Web only) */}
+        {!isDesktop && (
+          <nav className="hidden flex-1 items-center justify-center gap-1 lg:flex">
+            {links.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={navLinkClass}
+                activeProps={{ className: activeClass }}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         {/* Right: Actions */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          {isDesktop && (
+            <a
+              href="https://github.com/sivapinnasi/Qzrq"
+              target="_blank"
+              rel="noreferrer"
+              className="ide-btn"
+              title="Open Qzrq Website"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-accent" />
+              <span>Website</span>
+            </a>
+          )}
           <a
             href="https://justathanks.com/pinnasisivakumar"
             target="_blank"

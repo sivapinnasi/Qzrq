@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Code2,
@@ -19,7 +19,14 @@ export const Route = createFileRoute("/")({ component: HomePage });
 const RELEASES_URL = "https://github.com/sivapinnasi/qzrq/releases";
 
 function HomePage() {
+  const navigate = useNavigate();
   const [downloading, setDownloading] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      void navigate({ to: "/bench", replace: true });
+    }
+  }, [navigate]);
 
   const handleDownload = (platform: string) => {
     setDownloading(platform);

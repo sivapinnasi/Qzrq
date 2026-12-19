@@ -1,4 +1,4 @@
-import { GATE_BY_ID, defaultParams, type GateDef } from "@/lib/gates";
+import { GATE_BY_ID, defaultParams, type GateDef } from "./gates.ts";
 
 export type CircuitOp = {
   id: string;

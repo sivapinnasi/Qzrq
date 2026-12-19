@@ -84,3 +84,27 @@ test("Compiler routes non-adjacent CX on linear coupling map and rejects disconn
   assert.equal(failed.success, false);
   assert.ok(failed.warnings[0]?.includes("Disconnected"));
 });
+
+test("Compiler output is deterministic and preserves mapping bijection", () => {
+  const backend: BackendCapability = {
+    providerId: "ibm",
+    backendId: "linear-3q",
+    maxQubits: 3,
+    nativeGates: ["h", "cx", "swap"],
+    connectivity: [
+      [0, 1],
+      [1, 2],
+    ],
+    maxShots: 1000,
+  };
+  const model: CircuitModel = {
+    nQubits: 3,
+    nColumns: 4,
+    ops: [{ id: "1", gate: "cx", qubits: [0, 2], params: [], column: 0 }],
+  };
+  const r1 = compileCircuit(model, backend);
+  const r2 = compileCircuit(model, backend);
+  assert.equal(r1.qasm, r2.qasm);
+  assert.deepEqual(r1.finalMapping, r2.finalMapping);
+  assert.equal(new Set(r1.finalMapping).size, 3);
+});

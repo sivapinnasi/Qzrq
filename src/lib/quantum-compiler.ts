@@ -215,8 +215,15 @@ export function compileCircuit(
           routeOffset += 3;
         }
         insertedSwaps += 1;
+        // Swap logical-to-physical mapping entries for u and v
+        const lu = mapping.indexOf(u);
+        const lv = mapping.indexOf(v);
+        if (lu !== -1 && lv !== -1) {
+          mapping[lu] = v;
+          mapping[lv] = u;
+        }
       }
-      const newP0 = path[path.length - 2]!;
+      const newP0 = mapping[op.qubits[0]!]!;
       nextOps.push({ ...op, qubits: [newP0, p1], column: op.column + routeOffset });
     }
     routedOps = nextOps;

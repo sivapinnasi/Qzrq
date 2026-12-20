@@ -1,238 +1,382 @@
-import { useEffect, useState } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  Code2,
-  Cpu,
-  Download,
-  Github,
-  Heart,
-  Loader2,
-  Lock,
-  Mail,
-  Workflow,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Loader2, Play, Upload, X } from "lucide-react";
 import { TopNav } from "@/components/ide/TopNav";
+import {
+  QUANTUM_PROVIDERS,
+  extractCounts,
+  pollProviderJob,
+  submitToProvider,
+  type ProviderId,
+} from "@/lib/quantum-providers";
 
-export const Route = createFileRoute("/")({ component: HomePage });
+export const Route = createFileRoute("/")({ component: QasmEditorHome });
 
-const RELEASES_URL = "https://github.com/sivapinnasi/qzrq/releases";
+const DEFAULT_QASM = `OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+creg c[2];
+h q[0];
+cx q[0], q[1];
+measure q[0] -> c[0];
+measure q[1] -> c[1];
+`;
 
-function HomePage() {
-  const navigate = useNavigate();
-  const [downloading, setDownloading] = useState<string | null>(null);
+type RunResult = {
+  providerId: ProviderId;
+  providerName: string;
+  jobId: string;
+  status: string;
+  counts: Record<string, number> | null;
+  error: string | null;
+};
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-      void navigate({ to: "/bench", replace: true });
+function QasmEditorHome() {
+  const [qasm, setQasm] = useState(DEFAULT_QASM);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [expName, setExpName] = useState("bell-experiment");
+  const [shots, setShots] = useState(1000);
+  const [selectedProviders, setSelectedProviders] = useState<ProviderId[]>(["ojanvu"]);
+  const [apiKeys, setApiKeys] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem("qzrq-keys");
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
     }
-  }, [navigate]);
+  });
+  const [running, setRunning] = useState(false);
+  const [results, setResults] = useState<RunResult[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleDownload = (platform: string) => {
-    setDownloading(platform);
-    window.setTimeout(() => {
-      window.open(RELEASES_URL, "_blank", "noopener,noreferrer");
-      setDownloading(null);
-    }, 650);
+  const toggleProvider = (id: ProviderId) => {
+    setSelectedProviders((prev) =>
+      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
+    );
   };
+
+  const updateKey = (id: ProviderId, val: string) => {
+    const next = { ...apiKeys, [id]: val };
+    setApiKeys(next);
+    try {
+      localStorage.setItem("qzrq-keys", JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setQasm(await file.text());
+    e.target.value = "";
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedProviders.length === 0) return;
+    setRunning(true);
+    setModalOpen(false);
+
+    const runOne = async (pid: ProviderId): Promise<RunResult> => {
+      const provider = QUANTUM_PROVIDERS.find((p) => p.id === pid)!;
+      const key = (apiKeys[pid] ?? "").trim();
+      if (!key) {
+        return {
+          providerId: pid,
+          providerName: provider.name,
+          jobId: "-",
+          status: "ERROR",
+          counts: null,
+          error: "API key is missing.",
+        };
+      }
+      try {
+        const created = await submitToProvider({
+          providerId: pid,
+          apiKey: key,
+          name: expName.trim() || "qzrq-exp",
+          circuit: qasm,
+          shots,
+          deviceId: null,
+        });
+        const jobId = created.job_id ?? created.id ?? "";
+        if (!jobId) {
+          return {
+            providerId: pid,
+            providerName: provider.name,
+            jobId: "-",
+            status: created.status ?? "DONE",
+            counts: extractCounts(created),
+            error: null,
+          };
+        }
+        // Poll up to 60s
+        for (let i = 0; i < 30; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const updated = await pollProviderJob({ providerId: pid, apiKey: key, jobId });
+          const st = (updated.status ?? "").toLowerCase();
+          if (st === "completed" || st === "done" || st === "succeeded") {
+            return {
+              providerId: pid,
+              providerName: provider.name,
+              jobId,
+              status: "COMPLETED",
+              counts: extractCounts(updated),
+              error: null,
+            };
+          }
+          if (st === "failed" || st === "error" || st === "cancelled") {
+            return {
+              providerId: pid,
+              providerName: provider.name,
+              jobId,
+              status: "FAILED",
+              counts: null,
+              error: updated.error ?? "Execution failed.",
+            };
+          }
+        }
+        return {
+          providerId: pid,
+          providerName: provider.name,
+          jobId,
+          status: "TIMEOUT",
+          counts: null,
+          error: "Polling timed out.",
+        };
+      } catch (err) {
+        return {
+          providerId: pid,
+          providerName: provider.name,
+          jobId: "-",
+          status: "ERROR",
+          counts: null,
+          error: err instanceof Error ? err.message : "Submission failed.",
+        };
+      }
+    };
+
+    const all = await Promise.all(selectedProviders.map(runOne));
+    setResults(all);
+    setRunning(false);
+  };
+
+  // All unique bitstrings for comparison table
+  const allBitstrings = Array.from(
+    new Set(results.flatMap((r) => (r.counts ? Object.keys(r.counts) : []))),
+  ).sort();
 
   return (
     <div className="flex min-h-screen flex-col bg-bg text-fg">
       <TopNav />
 
-      <main className="mx-auto w-full max-w-5xl flex-1 space-y-14 px-4 py-10 sm:px-6 sm:py-14">
-        {/* Hero Section */}
-        <section className="space-y-6 border-b border-line pb-12">
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            Desktop &amp; Web Quantum IDE
-          </p>
-          <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-5xl">
-            Qzrq: Quantum Circuit Builder
-          </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-secondary-fg sm:text-base">
-            Design quantum circuits visually with drag-and-drop gates, write OpenQASM 2.0 in real
-            time, and execute directly on quantum hardware using your own API keys.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <a href="#download" className="ide-primary-btn h-10 px-5 text-sm">
-              <Download className="h-4 w-4" />
-              <span>Download App</span>
-            </a>
-            <Link
-              to="/bench"
-              className="ide-btn h-10 border-accent/40 px-5 text-sm text-accent"
-            >
-              <span>Try Demo</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </section>
-
-        {/* Why Us */}
-        <section className="space-y-5">
-          <div className="space-y-1">
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">Why Qzrq</p>
-            <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-              Built for fast quantum circuit design
-            </h2>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="ide-panel space-y-2 p-5">
-              <Workflow className="h-5 w-5 text-accent" />
-              <h3 className="text-sm font-semibold text-fg">Visual Composer</h3>
-              <p className="text-xs leading-relaxed text-secondary-fg">
-                Drag and drop single-qubit, rotation, phase, and multi-qubit gates onto wires.
-              </p>
-            </div>
-            <div className="ide-panel space-y-2 p-5">
-              <Code2 className="h-5 w-5 text-info" />
-              <h3 className="text-sm font-semibold text-fg">OpenQASM 2.0</h3>
-              <p className="text-xs leading-relaxed text-secondary-fg">
-                Live two-way sync between the visual circuit canvas and OpenQASM 2.0 code.
-              </p>
-            </div>
-            <div className="ide-panel space-y-2 p-5">
-              <Cpu className="h-5 w-5 text-success" />
-              <h3 className="text-sm font-semibold text-fg">All Providers</h3>
-              <p className="text-xs leading-relaxed text-secondary-fg">
-                Connect Ojanvu, IBM Quantum, IonQ, Rigetti QCS, or any custom REST endpoint.
-              </p>
-            </div>
-            <div className="ide-panel space-y-2 p-5">
-              <Lock className="h-5 w-5 text-accent" />
-              <h3 className="text-sm font-semibold text-fg">Local &amp; Private</h3>
-              <p className="text-xs leading-relaxed text-secondary-fg">
-                Runs locally on your system with no backend server. API keys stay on your device.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Download Section */}
-        <section id="download" className="ide-panel space-y-4 p-6">
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold text-fg">Download Qzrq Desktop</h2>
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-6">
+        {/* Editor Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold text-fg">OpenQASM Editor</h1>
             <p className="text-xs text-secondary-fg">
-              Lightweight native desktop app powered by Tauri (~8 MB). No local server required.
+              Write or import `.qasm` code, then run on one or multiple quantum computers.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".qasm,.txt"
+              onChange={handleImport}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={() => handleDownload("windows")}
-              disabled={downloading !== null}
+              onClick={() => fileInputRef.current?.click()}
+              className="ide-btn h-9 px-3.5"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Import .qasm</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              disabled={running}
               className="ide-primary-btn"
             >
-              {downloading === "windows" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+              {running ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Running...</span>
+                </>
               ) : (
-                <Download className="h-4 w-4" />
+                <>
+                  <Play className="h-4 w-4" />
+                  <span>Run</span>
+                </>
               )}
-              <span>{downloading === "windows" ? "Preparing Windows..." : "Windows (.exe)"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownload("macos")}
-              disabled={downloading !== null}
-              className="ide-btn h-9 px-4"
-            >
-              {downloading === "macos" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5" />
-              )}
-              <span>{downloading === "macos" ? "Preparing macOS..." : "macOS (.dmg)"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownload("linux")}
-              disabled={downloading !== null}
-              className="ide-btn h-9 px-4"
-            >
-              {downloading === "linux" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5" />
-              )}
-              <span>{downloading === "linux" ? "Preparing Linux..." : "Linux (.AppImage)"}</span>
             </button>
           </div>
-        </section>
+        </div>
 
-        {/* About Us */}
-        <section className="ide-panel space-y-3 p-6">
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">About Us</p>
-          <h2 className="text-lg font-semibold text-fg">About Qzrq</h2>
-          <p className="text-sm leading-relaxed text-secondary-fg">
-            Qzrq is an independent quantum computing workbench designed to make circuit composition,
-            OpenQASM editing, and multi-provider hardware execution accessible from a single,
-            distraction-free workspace.
-          </p>
-        </section>
+        {/* Text Editor */}
+        <textarea
+          value={qasm}
+          onChange={(e) => setQasm(e.target.value)}
+          spellCheck={false}
+          aria-label="OpenQASM code editor"
+          className="lab-scroll h-72 w-full rounded border border-line bg-surface p-4 font-mono text-xs leading-6 text-fg focus:border-accent focus:outline-none"
+        />
 
-        {/* Who Developed & Support */}
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="ide-panel space-y-3 p-6">
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Who Developed
-            </p>
-            <h2 className="text-lg font-semibold text-fg">Pinnasi Siva Kumar</h2>
-            <p className="text-xs leading-relaxed text-secondary-fg">
-              Built and maintained by Pinnasi Siva Kumar. Reach out via email or follow on GitHub.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <a href="mailto:pinnasishivakumar2004@gmail.com" className="ide-btn">
-                <Mail className="h-3.5 w-3.5 text-accent" />
-                <span>pinnasishivakumar2004@gmail.com</span>
-              </a>
-              <a
-                href="https://github.com/sivapinnasi"
-                target="_blank"
-                rel="noreferrer"
-                className="ide-btn"
-              >
-                <Github className="h-3.5 w-3.5 text-accent" />
-                <span>github.com/sivapinnasi</span>
-              </a>
+        {/* Results */}
+        {results.length === 1 && (
+          <section className="ide-panel space-y-3 p-4">
+            <div className="flex items-center justify-between border-b border-line pb-2">
+              <h2 className="text-sm font-semibold text-fg">
+                Result: {results[0]!.providerName}
+              </h2>
+              <span className="font-mono text-xs text-accent">
+                {results[0]!.status} · {results[0]!.jobId}
+              </span>
             </div>
-          </div>
+            {results[0]!.error && <p className="text-xs text-danger">{results[0]!.error}</p>}
+            {results[0]!.counts && (
+              <div className="space-y-1.5">
+                {Object.entries(results[0]!.counts)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([bits, count]) => (
+                    <div key={bits} className="flex justify-between font-mono text-xs">
+                      <span>|{bits}⟩</span>
+                      <span className="text-secondary-fg">{count}</span>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </section>
+        )}
 
-          <div className="ide-panel space-y-3 p-6">
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">Support</p>
-            <h2 className="text-lg font-semibold text-fg">Support the Developer</h2>
-            <div className="space-y-2.5 pt-1">
-              <div className="flex items-center justify-between rounded border border-line bg-bg/60 px-3 py-2">
-                <span className="text-xs text-secondary-fg">Support from India</span>
-                <a
-                  href="https://justathanks.com/pinnasisivakumar"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ide-btn border-accent/50 bg-accent/15 text-accent"
-                >
-                  <Heart className="h-3.5 w-3.5 fill-accent text-accent" />
-                  <span>Say Thanks</span>
-                </a>
-              </div>
-              <div className="flex items-center justify-between rounded border border-line bg-bg/60 px-3 py-2">
-                <span className="text-xs text-secondary-fg">Support Globally</span>
-                <a
-                  href="https://www.buymeacoffee.com/sivakumarpinnasi"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0"
-                >
-                  <img
-                    src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png"
-                    alt="Buy Me a Coffee"
-                    className="h-7 w-auto rounded"
-                  />
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
+        {results.length > 1 && (
+          <section className="ide-panel overflow-x-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold text-fg">
+              Multi-Computer Comparison ({expName})
+            </h2>
+            <table className="w-full text-left font-mono text-xs">
+              <thead className="border-b border-line text-secondary-fg">
+                <tr>
+                  <th className="py-2 pr-4">Outcome</th>
+                  {results.map((r) => (
+                    <th key={r.providerId} className="py-2 pr-4">
+                      {r.providerName} ({r.status})
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {allBitstrings.map((bits) => (
+                  <tr key={bits}>
+                    <td className="py-1.5 pr-4 text-accent">|{bits}⟩</td>
+                    {results.map((r) => (
+                      <td key={r.providerId} className="py-1.5 pr-4 text-fg">
+                        {r.counts?.[bits] ?? 0}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </main>
+
+      {/* Run Configuration Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={handleSubmit}
+            className="ide-panel w-full max-w-lg space-y-4 p-5"
+          >
+            <div className="flex items-center justify-between border-b border-line pb-2">
+              <h2 className="text-sm font-semibold text-fg">Run Experiment</h2>
+              <button type="button" onClick={() => setModalOpen(false)} className="ide-icon-btn">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs text-secondary-fg">
+                <span>Experiment Name</span>
+                <input
+                  type="text"
+                  value={expName}
+                  onChange={(e) => setExpName(e.target.value)}
+                  className="ide-input font-mono"
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-xs text-secondary-fg">
+                <span>Shots</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100000}
+                  value={shots}
+                  onChange={(e) => setShots(Math.max(1, Number(e.target.value) || 1000))}
+                  className="ide-input font-mono"
+                  required
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-secondary-fg">
+                Select Quantum Computers (one or many)
+              </p>
+              <div className="space-y-2">
+                {QUANTUM_PROVIDERS.map((p) => {
+                  const checked = selectedProviders.includes(p.id);
+                  return (
+                    <div
+                      key={p.id}
+                      className="space-y-1.5 rounded border border-line bg-bg/60 p-2.5"
+                    >
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-fg">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleProvider(p.id)}
+                          className="accent-accent"
+                        />
+                        <span>{p.name}</span>
+                      </label>
+                      {checked && (
+                        <input
+                          type="password"
+                          value={apiKeys[p.id] ?? ""}
+                          onChange={(e) => updateKey(p.id, e.target.value)}
+                          placeholder={p.keyPlaceholder}
+                          className="ide-input font-mono"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setModalOpen(false)} className="ide-btn">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={selectedProviders.length === 0}
+                className="ide-primary-btn"
+              >
+                <Play className="h-4 w-4" />
+                <span>Submit Job</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

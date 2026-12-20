@@ -11,10 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
-import { Route as BenchRouteImport } from './routes/bench'
 import { Route as DocsRouteImport } from './routes/docs'
-import { Route as DownloadRouteImport } from './routes/download'
-import { Route as HowToUseRouteImport } from './routes/how-to-use'
 import { Route as LearnRouteImport } from './routes/learn'
 
 const IndexRoute = IndexRouteImport.update({
@@ -27,24 +24,9 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BenchRoute = BenchRouteImport.update({
-  id: '/bench',
-  path: '/bench',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DocsRoute = DocsRouteImport.update({
   id: '/docs',
   path: '/docs',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DownloadRoute = DownloadRouteImport.update({
-  id: '/download',
-  path: '/download',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HowToUseRoute = HowToUseRouteImport.update({
-  id: '/how-to-use',
-  path: '/how-to-use',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LearnRoute = LearnRouteImport.update({
@@ -56,56 +38,34 @@ const LearnRoute = LearnRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/bench': typeof BenchRoute
   '/docs': typeof DocsRoute
-  '/download': typeof DownloadRoute
-  '/how-to-use': typeof HowToUseRoute
   '/learn': typeof LearnRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/bench': typeof BenchRoute
   '/docs': typeof DocsRoute
-  '/download': typeof DownloadRoute
-  '/how-to-use': typeof HowToUseRoute
   '/learn': typeof LearnRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/bench': typeof BenchRoute
   '/docs': typeof DocsRoute
-  '/download': typeof DownloadRoute
-  '/how-to-use': typeof HowToUseRoute
   '/learn': typeof LearnRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    '/' | '/about' | '/bench' | '/docs' | '/download' | '/how-to-use' | '/learn'
+  fullPaths: '/' | '/about' | '/docs' | '/learn'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    '/' | '/about' | '/bench' | '/docs' | '/download' | '/how-to-use' | '/learn'
-  id:
-    | '__root__'
-    | '/'
-    | '/about'
-    | '/bench'
-    | '/docs'
-    | '/download'
-    | '/how-to-use'
-    | '/learn'
+  to: '/' | '/about' | '/docs' | '/learn'
+  id: '__root__' | '/' | '/about' | '/docs' | '/learn'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
-  BenchRoute: typeof BenchRoute
   DocsRoute: typeof DocsRoute
-  DownloadRoute: typeof DownloadRoute
-  HowToUseRoute: typeof HowToUseRoute
   LearnRoute: typeof LearnRoute
 }
 
@@ -125,32 +85,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/bench': {
-      id: '/bench'
-      path: '/bench'
-      fullPath: '/bench'
-      preLoaderRoute: typeof BenchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/docs': {
       id: '/docs'
       path: '/docs'
       fullPath: '/docs'
       preLoaderRoute: typeof DocsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/download': {
-      id: '/download'
-      path: '/download'
-      fullPath: '/download'
-      preLoaderRoute: typeof DownloadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/how-to-use': {
-      id: '/how-to-use'
-      path: '/how-to-use'
-      fullPath: '/how-to-use'
-      preLoaderRoute: typeof HowToUseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/learn': {
@@ -166,10 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
-  BenchRoute: BenchRoute,
   DocsRoute: DocsRoute,
-  DownloadRoute: DownloadRoute,
-  HowToUseRoute: HowToUseRoute,
   LearnRoute: LearnRoute,
 }
 export const routeTree = rootRouteImport

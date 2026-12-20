@@ -22,6 +22,9 @@ export function TopNav() {
           <Link to="/" className={navLinkClass} activeProps={{ className: activeClass }}>
             Editor
           </Link>
+          <Link to="/experiments" className={navLinkClass} activeProps={{ className: activeClass }}>
+            Experiments
+          </Link>
           <Link to="/learn" className={navLinkClass} activeProps={{ className: activeClass }}>
             Learn
           </Link>
@@ -34,6 +37,9 @@ export function TopNav() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <Link to="/login" className="ide-btn border-accent/40 text-accent">
+            Continue with Google
+          </Link>
           <a
             href="https://justathanks.com/pinnasisivakumar"
             target="_blank"

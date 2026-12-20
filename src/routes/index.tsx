@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Loader2, Play, Upload, X } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Loader2, Lock, Play, Upload, X } from "lucide-react";
 import { TopNav } from "@/components/ide/TopNav";
+import { Footer } from "@/components/ide/Footer";
 import {
   QUANTUM_PROVIDERS,
   extractCounts,
@@ -32,8 +33,11 @@ type RunResult = {
 };
 
 function QasmEditorHome() {
+  const navigate = useNavigate();
   const [qasm, setQasm] = useState(DEFAULT_QASM);
   const [modalOpen, setModalOpen] = useState(false);
+  const isSignedIn =
+    typeof window !== "undefined" && Boolean(localStorage.getItem("qzrq-user"));
   const [expName, setExpName] = useState("bell-experiment");
   const [shots, setShots] = useState(1000);
   const [selectedProviders, setSelectedProviders] = useState<ProviderId[]>(["ojanvu"]);
@@ -198,7 +202,13 @@ function QasmEditorHome() {
             </button>
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={() => {
+                if (!isSignedIn) {
+                  void navigate({ to: "/login" });
+                  return;
+                }
+                setModalOpen(true);
+              }}
               disabled={running}
               className="ide-primary-btn"
             >
@@ -206,6 +216,11 @@ function QasmEditorHome() {
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>Running...</span>
+                </>
+              ) : !isSignedIn ? (
+                <>
+                  <Lock className="h-4 w-4" />
+                  <span>Sign in to Run</span>
                 </>
               ) : (
                 <>
@@ -377,6 +392,7 @@ function QasmEditorHome() {
           </form>
         </div>
       )}
+      <Footer />
     </div>
   );
 }
